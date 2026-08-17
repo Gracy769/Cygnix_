@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+temp_report_view.txt
+temp_pptx_view.txt
+.vscode/
+venv/

@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ThermoSense AI Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .card { background: white; border-radius: 0.5rem; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); padding: 1.5rem; }
+    </style>
+</head>
+<body class="text-gray-800">
+
+<div class="min-h-screen flex flex-col">
+    <!-- Navbar -->
+    <nav class="bg-gray-900 text-white p-4 shadow-lg">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold tracking-wider"><i class="fa-solid fa-leaf text-green-400 mr-2"></i>ThermoSense AI</h1>
+            <div class="text-sm font-light text-gray-300">Intelligent Climate Innovation Hackathon</div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto p-6">
+        
+        <!-- Controls & Run Button -->
+        <div class="card mb-6 flex flex-wrap items-center justify-between">
+            <div class="flex items-center space-x-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Thermal Resistance (R)</label>
+                    <input type="number" id="paramR" value="3.5" step="0.5" class="mt-1 block w-24 rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 border p-2">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Thermal Capacitance (C)</label>
+                    <input type="number" id="paramC" value="14.0" step="1.0" class="mt-1 block w-24 rounded-md border-gray-300 shadow-sm focus:border-indigo-300 focus:ring focus:ring-indigo-200 focus:ring-opacity-50 border p-2">
+                </div>
+            </div>
+            <button onclick="runSimulation()" id="runBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded shadow transition duration-200">
+                <i class="fa-solid fa-play mr-2"></i> Run Simulation
+            </button>
+        </div>
+
+        <!-- KPIs -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+            <div class="card border-l-4 border-blue-500">
+                <h3 class="text-sm font-bold text-gray-500 uppercase">Energy Savings</h3>
+                <div class="text-3xl font-black text-gray-800 mt-2" id="kpi-energy-savings">--%</div>
+                <div class="text-sm text-green-600 mt-1 font-medium"><i class="fa-solid fa-arrow-down"></i> kWh reduced</div>
+            </div>
+            <div class="card border-l-4 border-green-500">
+                <h3 class="text-sm font-bold text-gray-500 uppercase">Cost Savings</h3>
+                <div class="text-3xl font-black text-gray-800 mt-2" id="kpi-cost-savings">--%</div>
+                <div class="text-sm text-green-600 mt-1 font-medium"><i class="fa-solid fa-piggy-bank"></i> Peak load shifted</div>
+            </div>
+            <div class="card border-l-4 border-purple-500">
+                <h3 class="text-sm font-bold text-gray-500 uppercase">Comfort (Predictive)</h3>
+                <div class="text-3xl font-black text-gray-800 mt-2" id="kpi-comfort-pred">--%</div>
+                <div class="text-sm text-gray-500 mt-1">Time within target band</div>
+            </div>
+            <div class="card border-l-4 border-gray-400">
+                <h3 class="text-sm font-bold text-gray-500 uppercase">Comfort (Reactive)</h3>
+                <div class="text-3xl font-black text-gray-800 mt-2" id="kpi-comfort-react">--%</div>
+                <div class="text-sm text-gray-500 mt-1">Baseline comparison</div>
+            </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card col-span-1 lg:col-span-2">
+                <h2 class="text-lg font-bold mb-4">Temperature & Setpoint Dynamics</h2>
+                <div class="relative h-96">
+                    <canvas id="tempChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2 class="text-lg font-bold mb-4">HVAC Power Draw (kW)</h2>
+                <div class="relative h-64">
+                    <canvas id="powerChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2 class="text-lg font-bold mb-4">Cumulative Electricity Cost (INR)</h2>
+                <div class="relative h-64">
+                    <canvas id="costChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+    </main>
+</div>
+
+<script>
+    let tempChart, powerChart, costChart;
+
+    const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: 'top' }
+        }
+    };
+
+    function initCharts() {
+        const ctxTemp = document.getElementById('tempChart').getContext('2d');
+        const ctxPower = document.getElementById('powerChart').getContext('2d');
+        const ctxCost = document.getElementById('costChart').getContext('2d');
+
+        tempChart = new Chart(ctxTemp, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: {
+                ...commonOptions,
+                scales: {
+                    x: { title: { display: true, text: 'Hour of Day' } },
+                    y: { title: { display: true, text: 'Temperature (°C)' } }
+                }
+            }
+        });
+
+        powerChart = new Chart(ctxPower, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: {
+                ...commonOptions,
+                elements: { point: { radius: 0 } },
+                scales: {
+                    x: { title: { display: true, text: 'Hour of Day' } },
+                    y: { title: { display: true, text: 'Power (kW)' } }
+                }
+            }
+        });
+
+        costChart = new Chart(ctxCost, {
+            type: 'line',
+            data: { labels: [], datasets: [] },
+            options: {
+                ...commonOptions,
+                scales: {
+                    x: { title: { display: true, text: 'Hour of Day' } },
+                    y: { title: { display: true, text: 'Cost (INR)' } }
+                }
+            }
+        });
+    }
+
+    async function runSimulation() {
+        const btn = document.getElementById('runBtn');
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-2"></i> Running...';
+        btn.disabled = true;
+
+        const payload = {
+            R: parseFloat(document.getElementById('paramR').value),
+            C: parseFloat(document.getElementById('paramC').value)
+        };
+
+        try {
+            const response = await fetch('/api/simulate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            
+            updateDashboard(data);
+        } catch (error) {
+            console.error('Simulation error:', error);
+            alert('Failed to run simulation. Is the server running?');
+        } finally {
+            btn.innerHTML = '<i class="fa-solid fa-play mr-2"></i> Run Simulation';
+            btn.disabled = false;
+        }
+    }
+
+    function updateDashboard(data) {
+        // Update KPIs
+        document.getElementById('kpi-energy-savings').innerText = data.savings.energy_pct.toFixed(1) + '%';
+        document.getElementById('kpi-cost-savings').innerText = data.savings.cost_pct.toFixed(1) + '%';
+        document.getElementById('kpi-comfort-pred').innerText = data.predictive.comfort_pct.toFixed(1) + '%';
+        document.getElementById('kpi-comfort-react').innerText = data.reactive.comfort_pct.toFixed(1) + '%';
+
+        // Format labels (hours)
+        const labels = data.times.map(t => t.toFixed(1) + 'h');
+
+        // 1. Temp Chart
+        tempChart.data.labels = labels;
+        tempChart.data.datasets = [
+            {
+                label: 'Outdoor Temp',
+                data: data.outdoor_temps,
+                borderColor: '#eab308',
+                backgroundColor: 'transparent',
+                borderDash: [5, 5],
+                pointRadius: 0,
+                borderWidth: 2
+            },
+            {
+                label: 'Reactive Temp',
+                data: data.reactive.temp_in,
+                borderColor: '#9ca3af',
+                backgroundColor: 'transparent',
+                pointRadius: 0,
+                borderWidth: 2
+            },
+            {
+                label: 'Predictive Temp',
+                data: data.predictive.temp_in,
+                borderColor: '#4f46e5',
+                backgroundColor: 'transparent',
+                pointRadius: 0,
+                borderWidth: 3
+            },
+            {
+                label: 'Tariff Peak Zone (10 INR)',
+                data: data.tariffs.map(t => t === 10.0 ? 30 : null), // Visual indicator only
+                borderColor: 'rgba(239, 68, 68, 0.2)',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                fill: true,
+                pointRadius: 0,
+                borderWidth: 0,
+                stepped: true
+            }
+        ];
+        tempChart.update();
+
+        // 2. Power Chart
+        powerChart.data.labels = labels;
+        powerChart.data.datasets = [
+            {
+                label: 'Reactive Draw',
+                data: data.reactive.hvac_draw,
+                borderColor: '#9ca3af',
+                backgroundColor: 'rgba(156, 163, 175, 0.2)',
+                fill: true,
+                stepped: true
+            },
+            {
+                label: 'Predictive Draw',
+                data: data.predictive.hvac_draw,
+                borderColor: '#4f46e5',
+                backgroundColor: 'rgba(79, 70, 229, 0.4)',
+                fill: true,
+                stepped: true
+            }
+        ];
+        powerChart.update();
+
+        // 3. Cost Chart
+        costChart.data.labels = labels;
+        costChart.data.datasets = [
+            {
+                label: 'Reactive Cost',
+                data: data.reactive.cum_cost,
+                borderColor: '#9ca3af',
+                backgroundColor: 'transparent',
+                pointRadius: 0,
+                borderWidth: 2
+            },
+            {
+                label: 'Predictive Cost',
+                data: data.predictive.cum_cost,
+                borderColor: '#10b981', // green
+                backgroundColor: 'transparent',
+                pointRadius: 0,
+                borderWidth: 3
+            }
+        ];
+        costChart.update();
+    }
+
+    // Initialize on load
+    window.onload = () => {
+        initCharts();
+        runSimulation();
+    };
+</script>
+</body>
+</html>
